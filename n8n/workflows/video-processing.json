@@ -1,0 +1,117 @@
+{
+  "name": "Video Processing Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [50, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "video-processing",
+        "responseMode": "onReceived",
+        "responseData": "json"
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [300, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.uploadId }}",
+              "operation": "exists"
+            }
+          ]
+        }
+      },
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [550, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3001/api/update-status",
+        "bodyParametersJson": "{\n  \"uploadId\": \"={{ $json.uploadId }}\",\n  \"status\": \"processing\",\n  \"progress\": 25,\n  \"message\": \"Starting video processing...\"\n}"
+      },
+      "name": "Update Status - Processing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [800, 300]
+    },
+    {
+      "parameters": {
+        "command": "ffmpeg -i {{ $json.videoPath }} -c:v libx264 -preset medium -crf 23 -c:a aac -b:a 128k {{ $json.videoPath }}_output.mp4"
+      },
+      "name": "Process Video with FFmpeg",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3001/api/update-status",
+        "bodyParametersJson": "{\n  \"uploadId\": \"={{ $json.uploadId }}\",\n  \"status\": \"completed\",\n  \"progress\": 100,\n  \"message\": \"Video processing completed successfully\",\n  \"videoUrl\": \"http://localhost:3001/videos/{{ $json.uploadId }}_output.mp4\",\n  \"downloadUrl\": \"http://localhost:3001/download/{{ $json.uploadId }}_output.mp4\"\n}"
+      },
+      "name": "Update Status - Completed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1300, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Update Status - Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Status - Processing": {
+      "main": [
+        [
+          {
+            "node": "Process Video with FFmpeg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Video with FFmpeg": {
+      "main": [
+        [
+          {
+            "node": "Update Status - Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
